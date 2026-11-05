@@ -1,0 +1,44 @@
+; Licensed to the Apache Software Foundation (ASF) under one
+; or more contributor license agreements.  See the NOTICE file
+; distributed with this work for additional information
+; regarding copyright ownership.  The ASF licenses this file
+; to you under the Apache License, Version 2.0 (the
+; "License"); you may not use this file except in compliance
+; with the License.  You may obtain a copy of the License at
+;
+;   http://www.apache.org/licenses/LICENSE-2.0
+;
+; Unless required by applicable law or agreed to in writing,
+; software distributed under the License is distributed on an
+; "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+; KIND, either express or implied.  See the License for the
+; specific language governing permissions and limitations
+; under the License.
+;
+; Exp. 4: two NCs with eight data partitions (iodevices) each and a 3 GB heap, as in the paper.
+; start.sh fills in @WORK@, @HOST@, @NC2HOST@, @HEAP@. When @NC2HOST@ is another machine, run
+; bin/asterixncservice there (from the same build, same @WORK@ path) before start.sh.
+[common]
+log.dir=@WORK@/logs
+log.level=INFO
+compiler.framesize=128KB
+
+[nc]
+command=asterixnc
+jvm.args=-Xmx@HEAP@
+
+[nc/1]
+address=@HOST@
+txn.log.dir=@WORK@/nc1/txnlog
+iodevices=@WORK@/nc1/io1,@WORK@/nc1/io2,@WORK@/nc1/io3,@WORK@/nc1/io4,@WORK@/nc1/io5,@WORK@/nc1/io6,@WORK@/nc1/io7,@WORK@/nc1/io8
+nc.api.port=19004
+
+[nc/2]
+address=@NC2HOST@
+ncservice.port=@NC2PORT@
+txn.log.dir=@WORK@/nc2/txnlog
+iodevices=@WORK@/nc2/io1,@WORK@/nc2/io2,@WORK@/nc2/io3,@WORK@/nc2/io4,@WORK@/nc2/io5,@WORK@/nc2/io6,@WORK@/nc2/io7,@WORK@/nc2/io8
+nc.api.port=19005
+
+[cc]
+address=@HOST@

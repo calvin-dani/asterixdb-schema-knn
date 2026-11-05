@@ -18,6 +18,12 @@
  !-->
 <a href="http://asterixdb.apache.org"><img src="http://asterixdb.apache.org/img/asterixdb_tm.png" height=100></img></a>
 
+## IEEE BigData 2026 artifact: queryable schema inference
+
+This branch (`IEEE_BigData_2026`) accompanies the paper *From NoSQL to KnowSQL: Queryable Schema Inference in NoSQL Databases*. It adds four SQL++ functions that return a JSON Schema: `COLLECTION_SCHEMA`, `QUERY_SCHEMA`, `CURRENT_SCHEMA` and `SAMPLE_SCHEMA`.
+
+How to build, run the tests, get the datasets and rerun the experiments is in [`ieee-bigdata-2026/README.md`](ieee-bigdata-2026/README.md).
+
 ## What is AsterixDB?
 
 AsterixDB is a BDMS (Big Data Management System) with a rich feature set that sets it apart from other platforms.  Its feature set makes it well-suited to modern needs such as web data warehousing and social data storage and analysis. AsterixDB has:
