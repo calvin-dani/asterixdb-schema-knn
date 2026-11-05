@@ -19,6 +19,7 @@
 package org.apache.hyracks.storage.am.lsm.btree.column.impls.lsm;
 
 import org.apache.hyracks.api.exceptions.HyracksDataException;
+import org.apache.hyracks.data.std.api.IValueReference;
 import org.apache.hyracks.storage.am.lsm.btree.column.api.IColumnMetadata;
 import org.apache.hyracks.storage.am.lsm.btree.column.utils.ColumnUtil;
 import org.apache.hyracks.storage.am.lsm.common.api.IComponentMetadata;
@@ -28,16 +29,29 @@ import org.apache.hyracks.storage.common.ISketchSampler;
 
 public class LSMColumnIndexBulkloader extends LSMIndexBulkLoader {
     private final IColumnMetadata columnMetadata;
+    private final IValueReference inheritedNullability;
 
+    /**
+     * @param inheritedNullability for a merge, the nullability stored with the component whose columns metadata the
+     *                             merged component takes over; null otherwise
+     */
     public LSMColumnIndexBulkloader(IIndexBulkLoader bulkLoader, IColumnMetadata columnMetadata,
-            IComponentMetadata componentMetadata, ISketchSampler sampler) {
+            IComponentMetadata componentMetadata, ISketchSampler sampler, IValueReference inheritedNullability) {
         super(bulkLoader, componentMetadata, sampler);
         this.columnMetadata = columnMetadata;
+        this.inheritedNullability = inheritedNullability;
     }
 
     @Override
     public void end() throws HyracksDataException {
         ColumnUtil.putColumnsMetadataValue(columnMetadata.serializeColumnsMetadata(), componentMetadata);
+        IValueReference nullability = columnMetadata.serializeNullability();
+        if (nullability == null) {
+            nullability = inheritedNullability;
+        }
+        if (nullability != null) {
+            ColumnUtil.putNullabilityValue(nullability, componentMetadata);
+        }
         super.end();
         columnMetadata.swapSerializedColumnsMetadata();
     }

@@ -16,36 +16,54 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-
 package org.apache.asterix.app.function.sampleschema;
 
+import static org.apache.asterix.app.message.ExecuteStatementRequestMessage.DEFAULT_NC_TIMEOUT_MILLIS;
+
+import java.util.concurrent.TimeUnit;
+
+import org.apache.asterix.app.message.CalculateSampleSchemaRequestMessage;
+import org.apache.asterix.app.message.CalculateSchemaResponseMessage;
+import org.apache.asterix.app.message.SampleSchemaResponseMessage;
+import org.apache.asterix.common.messaging.api.INCMessageBroker;
+import org.apache.asterix.common.messaging.api.MessageFuture;
+import org.apache.asterix.common.metadata.DataverseName;
 import org.apache.asterix.external.api.IRecordReader;
 import org.apache.asterix.metadata.declared.AbstractDatasourceFunction;
 import org.apache.asterix.om.types.ARecordType;
+import org.apache.asterix.runtime.schemainference.RowMetadata;
 import org.apache.hyracks.algebricks.common.constraints.AlgebricksAbsolutePartitionConstraint;
 import org.apache.hyracks.api.application.INCServiceContext;
 import org.apache.hyracks.api.context.IHyracksTaskContext;
 import org.apache.hyracks.api.dataflow.value.IBinaryComparatorFactory;
 import org.apache.hyracks.api.exceptions.HyracksDataException;
-import org.apache.hyracks.storage.am.common.api.IIndexDataflowHelper;
-import org.apache.hyracks.storage.am.common.dataflow.IndexDataflowHelperFactory;
+import org.apache.hyracks.dataflow.std.file.IFileSplitProvider;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
+/**
+ * Runs on one node and asks the CC for the sample schema merged from every node's sample partitions.
+ */
 public class SampleSchemaFunction extends AbstractDatasourceFunction {
-
-    private static final long serialVersionUID = 2L;
-    private final IndexDataflowHelperFactory indexDataflowHelperFactory;
+    private static final Logger LOGGER = LogManager.getLogger();
+    private static final long serialVersionUID = 3L;
+    private final String database;
+    private final DataverseName dataverse;
+    private final String collection;
+    private final IFileSplitProvider splitProvider;
     private final IBinaryComparatorFactory[] comparatorFactories;
-    private final int[][] partitionsMap;
     private final int numPrimaryKeys;
     private final ARecordType itemType;
 
-    SampleSchemaFunction(AlgebricksAbsolutePartitionConstraint locations,
-            IndexDataflowHelperFactory indexDataflowHelperFactory, IBinaryComparatorFactory[] comparatorFactories,
-            int[][] partitionsMap, int numPrimaryKeys, ARecordType itemType) {
+    SampleSchemaFunction(AlgebricksAbsolutePartitionConstraint locations, String database, DataverseName dataverse,
+            String collection, IFileSplitProvider splitProvider, IBinaryComparatorFactory[] comparatorFactories,
+            int numPrimaryKeys, ARecordType itemType) {
         super(locations);
-        this.indexDataflowHelperFactory = indexDataflowHelperFactory;
+        this.database = database;
+        this.dataverse = dataverse;
+        this.collection = collection;
+        this.splitProvider = splitProvider;
         this.comparatorFactories = comparatorFactories;
-        this.partitionsMap = partitionsMap;
         this.numPrimaryKeys = numPrimaryKeys;
         this.itemType = itemType;
     }
@@ -54,11 +72,26 @@ public class SampleSchemaFunction extends AbstractDatasourceFunction {
     public IRecordReader<char[]> createRecordReader(IHyracksTaskContext ctx, int partition)
             throws HyracksDataException {
         INCServiceContext serviceCtx = ctx.getJobletContext().getServiceContext();
-        int[] partitions = partitionsMap[partition];
-        final IIndexDataflowHelper[] indexDataflowHelpers = new IIndexDataflowHelper[partitions.length];
-        for (int i = 0; i < partitions.length; i++) {
-            indexDataflowHelpers[i] = indexDataflowHelperFactory.create(serviceCtx, partitions[i]);
+        INCMessageBroker messageBroker = (INCMessageBroker) serviceCtx.getMessageBroker();
+        MessageFuture messageFuture = messageBroker.registerMessageFuture();
+        long futureId = messageFuture.getFutureId();
+        CalculateSampleSchemaRequestMessage request =
+                new CalculateSampleSchemaRequestMessage(serviceCtx.getNodeId(), futureId, database, dataverse,
+                        collection, splitProvider, comparatorFactories, numPrimaryKeys, itemType);
+        try {
+            messageBroker.sendMessageToPrimaryCC(request);
+            CalculateSchemaResponseMessage response = (CalculateSchemaResponseMessage) messageFuture
+                    .get(DEFAULT_NC_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+            if (response.getFailure() != null) {
+                throw HyracksDataException.create(response.getFailure());
+            }
+            RowMetadata merged = SampleSchemaResponseMessage.mergeAll(response.getSerSchema());
+            return new SampleSchemaReader(merged);
+        } catch (Exception e) {
+            LOGGER.info("Could not fetch the sample schema", e);
+            throw HyracksDataException.create(e);
+        } finally {
+            messageBroker.deregisterMessageFuture(futureId);
         }
-        return new SampleSchemaReader(indexDataflowHelpers, comparatorFactories, numPrimaryKeys, itemType);
     }
 }

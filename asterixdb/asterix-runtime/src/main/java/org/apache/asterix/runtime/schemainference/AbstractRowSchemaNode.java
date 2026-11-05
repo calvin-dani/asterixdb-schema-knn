@@ -36,6 +36,7 @@ public abstract class AbstractRowSchemaNode {
     private int counter;
 
     public boolean optional = true;
+    private boolean nullable;
 
     public abstract ATypeTag getTypeTag();
 
@@ -61,6 +62,30 @@ public abstract class AbstractRowSchemaNode {
 
     public final int getCounter() {
         return counter;
+    }
+
+    /**
+     * @return whether a NULL value has been observed for this node. A NULL for a field that already has a type
+     * reuses that field's node, so without this flag the inferred schema would reject the NULL.
+     */
+    public final boolean isNullable() {
+        return nullable;
+    }
+
+    /**
+     * Sticky: once a node has been seen as NULL it stays nullable. Use {@link RowMetadata#markNullable} while
+     * building a schema so the change is serialized.
+     */
+    public final void setNullable() {
+        nullable = true;
+    }
+
+    protected final void readNullable(DataInput input) throws IOException {
+        nullable = input.readBoolean();
+    }
+
+    protected final void writeNullable(DataOutput output) throws IOException {
+        output.writeBoolean(nullable);
     }
 
     public abstract <R, T> R accept(IRowSchemaNodeVisitor<R, T> visitor, T arg) throws HyracksDataException;

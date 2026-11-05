@@ -19,11 +19,8 @@
 
 package org.apache.asterix.app.function.sampleschema;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
-
 import org.apache.asterix.common.cluster.IClusterStateManager;
+import org.apache.asterix.common.metadata.DataverseName;
 import org.apache.asterix.external.api.IDataParserFactory;
 import org.apache.asterix.external.parser.factory.JSONDataParserFactory;
 import org.apache.asterix.metadata.api.IDatasourceFunction;
@@ -34,25 +31,33 @@ import org.apache.hyracks.algebricks.common.constraints.AlgebricksAbsolutePartit
 import org.apache.hyracks.algebricks.common.exceptions.AlgebricksException;
 import org.apache.hyracks.algebricks.core.algebra.properties.INodeDomain;
 import org.apache.hyracks.api.dataflow.value.IBinaryComparatorFactory;
-import org.apache.hyracks.storage.am.common.dataflow.IndexDataflowHelperFactory;
+import org.apache.hyracks.dataflow.std.file.IFileSplitProvider;
 
 public class SampleSchemaDatasource extends FunctionDataSource {
-
-    private final IndexDataflowHelperFactory indexDataflowHelperFactory;
+    private final String database;
+    private final DataverseName dataverse;
+    private final String collection;
+    private final IFileSplitProvider splitProvider;
     private final IBinaryComparatorFactory[] comparatorFactories;
     private final AlgebricksAbsolutePartitionConstraint constraint;
-    private final int[][] partitionsMap;
     private final int numPrimaryKeys;
     private final ARecordType itemType;
 
-    SampleSchemaDatasource(INodeDomain domain, IndexDataflowHelperFactory indexDataflowHelperFactory,
-            IBinaryComparatorFactory[] comparatorFactories, AlgebricksAbsolutePartitionConstraint constraint,
-            int[][] partitionsMap, int numPrimaryKeys, ARecordType itemType) throws AlgebricksException {
+    /**
+     * @param splitProvider       the sample index's splits
+     * @param comparatorFactories the sample index's key comparators
+     */
+    SampleSchemaDatasource(INodeDomain domain, String database, DataverseName dataverse, String collection,
+            IFileSplitProvider splitProvider, IBinaryComparatorFactory[] comparatorFactories,
+            AlgebricksAbsolutePartitionConstraint constraint, int numPrimaryKeys, ARecordType itemType)
+            throws AlgebricksException {
         super(createDataSourceId(SampleSchemaRewriter.SAMPLE_SCHEMA), SampleSchemaRewriter.SAMPLE_SCHEMA, domain);
-        this.indexDataflowHelperFactory = indexDataflowHelperFactory;
+        this.database = database;
+        this.dataverse = dataverse;
+        this.collection = collection;
+        this.splitProvider = splitProvider;
         this.comparatorFactories = comparatorFactories;
         this.constraint = constraint;
-        this.partitionsMap = partitionsMap;
         this.numPrimaryKeys = numPrimaryKeys;
         this.itemType = itemType;
     }
@@ -62,25 +67,15 @@ public class SampleSchemaDatasource extends FunctionDataSource {
         return constraint;
     }
 
+    /**
+     * One node emits the result; the sample itself is read on every node through the CC (see
+     * {@link SampleSchemaFunction}), since each partition holds only its share of it.
+     */
     @Override
     protected IDatasourceFunction createFunction(MetadataProvider metadataProvider,
             AlgebricksAbsolutePartitionConstraint locations) {
-        String[] allLocations = locations.getLocations();
-        String chosenNc = allLocations[ThreadLocalRandom.current().nextInt(allLocations.length)];
-
-        List<Integer> mergedStoragePartitions = new ArrayList<>();
-        for (int i = 0; i < allLocations.length; i++) {
-            if (allLocations[i].equals(chosenNc)) {
-                for (int sp : partitionsMap[i]) {
-                    mergedStoragePartitions.add(sp);
-                }
-            }
-        }
-        int[] storagePartitions = mergedStoragePartitions.stream().mapToInt(Integer::intValue).toArray();
-        int[][] singlePartitionsMap = new int[][] { storagePartitions };
-
-        return new SampleSchemaFunction(new AlgebricksAbsolutePartitionConstraint(new String[] { chosenNc }),
-                indexDataflowHelperFactory, comparatorFactories, singlePartitionsMap, numPrimaryKeys, itemType);
+        return new SampleSchemaFunction(AlgebricksAbsolutePartitionConstraint.randomLocation(locations.getLocations()),
+                database, dataverse, collection, splitProvider, comparatorFactories, numPrimaryKeys, itemType);
     }
 
     @Override

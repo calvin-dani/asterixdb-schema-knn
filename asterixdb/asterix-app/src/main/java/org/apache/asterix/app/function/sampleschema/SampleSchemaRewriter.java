@@ -51,7 +51,6 @@ import org.apache.hyracks.algebricks.core.algebra.expressions.AbstractFunctionCa
 import org.apache.hyracks.algebricks.core.algebra.expressions.ConstantExpression;
 import org.apache.hyracks.algebricks.core.algebra.functions.FunctionIdentifier;
 import org.apache.hyracks.api.exceptions.SourceLocation;
-import org.apache.hyracks.storage.am.common.dataflow.IndexDataflowHelperFactory;
 
 public class SampleSchemaRewriter extends FunctionRewriter {
 
@@ -96,16 +95,12 @@ public class SampleSchemaRewriter extends FunctionRewriter {
                 SecondaryIndexOperationsHelper.createIndexOperationsHelper(dataset, sampleIndex, metadataProvider, loc);
         PartitioningProperties partitioningProperties =
                 metadataProvider.getPartitioningProperties(dataset, sampleIndex.getIndexName());
-        IndexDataflowHelperFactory indexDataflowHelperFactory =
-                new IndexDataflowHelperFactory(metadataProvider.getStorageComponentProvider().getStorageManager(),
-                        partitioningProperties.getSplitsProvider());
         AlgebricksAbsolutePartitionConstraint partitionConstraint =
                 (AlgebricksAbsolutePartitionConstraint) partitioningProperties.getConstraints();
         int numPrimaryKeys = dataset.getPrimaryKeys().size();
-
-        return new SampleSchemaDatasource(context.getComputationNodeDomain(), indexDataflowHelperFactory,
-                sampleHelper.getSecondaryComparatorFactories(), partitionConstraint,
-                partitioningProperties.getComputeStorageMap(), numPrimaryKeys, (ARecordType) type);
+        return new SampleSchemaDatasource(context.getComputationNodeDomain(), database, dataverse, datasetName,
+                partitioningProperties.getSplitsProvider(), sampleHelper.getSecondaryComparatorFactories(),
+                partitionConstraint, numPrimaryKeys, (ARecordType) type);
     }
 
     @Override

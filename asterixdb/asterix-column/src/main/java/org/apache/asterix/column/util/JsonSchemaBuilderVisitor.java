@@ -125,10 +125,19 @@ public class JsonSchemaBuilderVisitor implements ISchemaNodeVisitor<Void, Object
     public Void visit(UnionSchemaNode unionNode, ObjectNode schema) throws HyracksDataException {
         IAType unionDeclaredType = declaredType;
         ArrayNode oneOf = schema.putArray("oneOf");
+        // NULL is listed once, as its own alternative: were it also allowed inside an alternative, a null value
+        // would match two alternatives and fail oneOf
+        boolean nullable = unionNode.isNullable();
+        boolean hasNullAlternative = false;
         for (AbstractSchemaNode child : unionNode.getChildren().values()) {
+            nullable |= child.isNullable();
+            hasNullAlternative |= child.getTypeTag() == ATypeTag.NULL;
             // Only the alternative of the declared kind follows the declared type; the others were never declared
             boolean declared = unionDeclaredType != null && unionDeclaredType.getTypeTag() == child.getTypeTag();
-            writeNode(child, oneOf.addObject(), declared ? unionDeclaredType : null);
+            writeNode(child, oneOf.addObject(), declared ? unionDeclaredType : null, false);
+        }
+        if (nullable && !hasNullAlternative) {
+            oneOf.addObject().put("type", JsonSchemaUtil.getType(ATypeTag.NULL));
         }
         return null;
     }
@@ -140,10 +149,19 @@ public class JsonSchemaBuilderVisitor implements ISchemaNodeVisitor<Void, Object
 
     private void writeNode(AbstractSchemaNode node, ObjectNode schema, IAType nodeDeclaredType)
             throws HyracksDataException {
+        writeNode(node, schema, nodeDeclaredType, true);
+    }
+
+    private void writeNode(AbstractSchemaNode node, ObjectNode schema, IAType nodeDeclaredType, boolean allowNull)
+            throws HyracksDataException {
         ATypeTag typeTag = node.getTypeTag();
         // A union has no single type: its alternatives are listed under oneOf by the union visitor
         if (typeTag != ATypeTag.UNION) {
-            schema.put("type", JsonSchemaUtil.getType(typeTag));
+            if (allowNull && node.isNullable() && typeTag != ATypeTag.NULL) {
+                schema.putArray("type").add(JsonSchemaUtil.getType(typeTag)).add(JsonSchemaUtil.getType(ATypeTag.NULL));
+            } else {
+                schema.put("type", JsonSchemaUtil.getType(typeTag));
+            }
             String format = JsonSchemaUtil.getFormat(typeTag);
             if (format != null) {
                 schema.put("format", format);

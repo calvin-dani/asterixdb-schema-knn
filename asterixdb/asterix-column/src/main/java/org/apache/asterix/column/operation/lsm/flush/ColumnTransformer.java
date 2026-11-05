@@ -228,6 +228,10 @@ public class ColumnTransformer implements ILazyVisitablePointableVisitor<Abstrac
 
     private void acceptActualNode(AbstractLazyVisitablePointable pointable, AbstractSchemaNode node)
             throws HyracksDataException {
+        if (pointable.getTypeTag() == ATypeTag.NULL) {
+            // The NULL is stored as a definition level and leaves the schema as it is, so only the flag records it
+            node.setNullable();
+        }
         if (node.getTypeTag() == ATypeTag.UNION) {
             columnMetadata.enterNode(currentParent, node);
             AbstractSchemaNestedNode previousParent = currentParent;

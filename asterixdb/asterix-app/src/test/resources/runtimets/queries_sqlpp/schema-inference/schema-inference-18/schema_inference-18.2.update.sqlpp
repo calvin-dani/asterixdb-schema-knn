@@ -1,0 +1,65 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+use test;
+
+-- Each record has a field of its own, and the records hash to partitions on both nodes. The dataset is smaller
+-- than any partition's sample quota, so the sample holds every record.
+insert into Person ([{"id": 1, "f1": 1}]);
+insert into Person ([{"id": 2, "f2": 2}]);
+insert into Person ([{"id": 3, "f3": 3}]);
+insert into Person ([{"id": 4, "f4": 4}]);
+insert into Person ([{"id": 5, "f5": 5}]);
+insert into Person ([{"id": 6, "f6": 6}]);
+insert into Person ([{"id": 7, "f7": 7}]);
+insert into Person ([{"id": 8, "f8": 8}]);
+insert into Person ([{"id": 9, "f9": 9}]);
+insert into Person ([{"id": 10, "f10": 10}]);
+insert into Person ([{"id": 11, "f11": 11}]);
+insert into Person ([{"id": 12, "f12": 12}]);
+insert into Person ([{"id": 13, "f13": 13}]);
+insert into Person ([{"id": 14, "f14": 14}]);
+insert into Person ([{"id": 15, "f15": 15}]);
+insert into Person ([{"id": 16, "f16": 16}]);
+insert into Person ([{"id": 17, "f17": 17}]);
+insert into Person ([{"id": 18, "f18": 18}]);
+insert into Person ([{"id": 19, "f19": 19}]);
+insert into Person ([{"id": 20, "f20": 20}]);
+insert into Person ([{"id": 21, "f21": 21}]);
+insert into Person ([{"id": 22, "f22": 22}]);
+insert into Person ([{"id": 23, "f23": 23}]);
+insert into Person ([{"id": 24, "f24": 24}]);
+insert into Person ([{"id": 25, "f25": 25}]);
+insert into Person ([{"id": 26, "f26": 26}]);
+insert into Person ([{"id": 27, "f27": 27}]);
+insert into Person ([{"id": 28, "f28": 28}]);
+insert into Person ([{"id": 29, "f29": 29}]);
+insert into Person ([{"id": 30, "f30": 30}]);
+insert into Person ([{"id": 31, "f31": 31}]);
+insert into Person ([{"id": 32, "f32": 32}]);
+insert into Person ([{"id": 33, "f33": 33}]);
+insert into Person ([{"id": 34, "f34": 34}]);
+insert into Person ([{"id": 35, "f35": 35}]);
+insert into Person ([{"id": 36, "f36": 36}]);
+insert into Person ([{"id": 37, "f37": 37}]);
+insert into Person ([{"id": 38, "f38": 38}]);
+insert into Person ([{"id": 39, "f39": 39}]);
+insert into Person ([{"id": 40, "f40": 40}]);
+
+analyze dataset Person;

@@ -73,6 +73,7 @@ public final class ObjectRowSchemaNode extends AbstractRowSchemaNestedNode {
 
     ObjectRowSchemaNode(DataInput input) throws IOException {
         this.optional = input.readBoolean();
+        readNullable(input);
         int numberOfChildren = input.readInt();
 
         fieldNameIndexToChildIndexMap = new Int2IntOpenHashMap();
@@ -158,6 +159,7 @@ public final class ObjectRowSchemaNode extends AbstractRowSchemaNestedNode {
     public void serialize(DataOutput output) throws IOException {
         output.write(ATypeTag.OBJECT.serialize());
         output.writeBoolean(optional);
+        writeNullable(output);
         output.writeInt(children.size());
         for (Entry fieldNameIndexChildIndex : fieldNameIndexToChildIndexMap.int2IntEntrySet()) {
             output.writeInt(fieldNameIndexChildIndex.getIntKey());
@@ -170,6 +172,7 @@ public final class ObjectRowSchemaNode extends AbstractRowSchemaNestedNode {
 
     public void abort(DataInputStream input) throws IOException {
         this.optional = input.readBoolean();
+        readNullable(input);
         int numberOfChildren = input.readInt();
 
         fieldNameIndexToChildIndexMap.clear();

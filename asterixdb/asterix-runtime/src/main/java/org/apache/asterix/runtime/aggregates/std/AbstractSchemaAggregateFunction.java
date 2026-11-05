@@ -18,11 +18,6 @@
  */
 package org.apache.asterix.runtime.aggregates.std;
 
-import java.io.ByteArrayInputStream;
-import java.io.DataInput;
-import java.io.DataInputStream;
-import java.io.IOException;
-
 import org.apache.asterix.om.lazy.RecordLazyVisitablePointable;
 import org.apache.asterix.om.lazy.TypedRecordLazyVisitablePointable;
 import org.apache.asterix.om.types.ARecordType;
@@ -30,12 +25,9 @@ import org.apache.asterix.om.types.ATypeTag;
 import org.apache.asterix.om.types.AUnionType;
 import org.apache.asterix.om.types.IAType;
 import org.apache.asterix.runtime.evaluators.functions.PointableHelper;
-import org.apache.asterix.runtime.schemainference.AbstractRowSchemaNode;
-import org.apache.asterix.runtime.schemainference.ObjectRowSchemaNode;
 import org.apache.asterix.runtime.schemainference.RowMetadata;
 import org.apache.asterix.runtime.schemainference.RowSchemaTransformer;
 import org.apache.asterix.runtime.schemainference.RowTransformer;
-import org.apache.asterix.runtime.schemainference.lazy.metadata.RowFieldNamesDictionary;
 import org.apache.asterix.runtime.schemainference.utils.JSONRowSchemaADMRecordBuilderVisitor;
 import org.apache.hyracks.algebricks.runtime.base.IScalarEvaluator;
 import org.apache.hyracks.algebricks.runtime.base.IScalarEvaluatorFactory;
@@ -43,7 +35,6 @@ import org.apache.hyracks.api.context.IEvaluatorContext;
 import org.apache.hyracks.api.exceptions.HyracksDataException;
 import org.apache.hyracks.api.exceptions.SourceLocation;
 import org.apache.hyracks.data.std.api.IPointable;
-import org.apache.hyracks.data.std.primitive.IntegerPointable;
 import org.apache.hyracks.data.std.primitive.VoidPointable;
 import org.apache.hyracks.dataflow.common.data.accessors.IFrameTupleReference;
 
@@ -54,9 +45,6 @@ import org.apache.hyracks.dataflow.common.data.accessors.IFrameTupleReference;
  * travels from the local step to the global one in place of a partial schema.
  */
 public abstract class AbstractSchemaAggregateFunction extends AbstractAggregateFunction {
-    // Offset of the field-names pointer in the serialized RowMetadata header
-    private static final int FIELD_NAMES_POINTER = 0;
-
     private final IScalarEvaluator eval;
     private final IPointable inputVal = new VoidPointable();
     // Null when the argument's static type is not a record, so there is no declared type to seed from
@@ -137,17 +125,7 @@ public abstract class AbstractSchemaAggregateFunction extends AbstractAggregateF
             sawUnknown = true;
             return;
         }
-        int fieldNamesStart = start + IntegerPointable.getInteger(data, start + FIELD_NAMES_POINTER);
-        int length = inputVal.getLength() - (fieldNamesStart - start);
-        DataInput input = new DataInputStream(new ByteArrayInputStream(data, fieldNamesStart, length));
-        try {
-            RowFieldNamesDictionary fieldNamesDictionary = RowFieldNamesDictionary.deserialize(input);
-            schemaTransformer.setToMergeFieldNamesDictionary(fieldNamesDictionary);
-            ObjectRowSchemaNode root = (ObjectRowSchemaNode) AbstractRowSchemaNode.deserialize(input);
-            schemaTransformer.transform(root);
-        } catch (IOException e) {
-            throw HyracksDataException.create(e);
-        }
+        schemaTransformer.transform(inputVal);
     }
 
     protected void finishPartialResults(IPointable result) throws HyracksDataException {

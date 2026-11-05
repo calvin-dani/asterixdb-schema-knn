@@ -28,7 +28,6 @@ import org.apache.asterix.common.messaging.api.INcResponse;
 import org.apache.asterix.utils.SchemaUtil;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.hyracks.api.exceptions.HyracksDataException;
-import org.apache.hyracks.data.std.util.ArrayBackedValueStorage;
 import org.apache.hyracks.data.std.util.SerializableArrayBackedValueStorage;
 
 /**
@@ -90,8 +89,7 @@ public class SchemaResponseMessage implements ICcAddressedMessage, INcResponse {
                 new ColumnSchemaTransformer(targetMetadata, targetMetadata.getRoot());
         schemaTransformer.setToMergeFieldNamesDictionary(toMergeMetadata.getFieldNamesDictionary());
         schemaTransformer.transform(toMergeMetadata.getRoot());
-        return new SerializableArrayBackedValueStorage(
-                (ArrayBackedValueStorage) schemaTransformer.getColMetadata().serializeColumnsMetadata());
+        return SchemaUtil.serializeForMessage(schemaTransformer.getColMetadata());
     }
 
     @Override

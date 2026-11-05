@@ -101,6 +101,7 @@ public class LSMColumnBTree extends LSMBTree {
         } else {
             IComponentMetadata componentMetadata = diskComponents.get(0).getMetadata();
             columnMetadata = columnManager.activate(ColumnUtil.getColumnMetadataCopy(componentMetadata));
+            columnMetadata.restoreNullability(ColumnUtil.getNullabilityCopy(componentMetadata));
         }
         diskCacheManager.activate(columnMetadata.getNumberOfColumns(), diskComponents, diskBufferCache);
     }

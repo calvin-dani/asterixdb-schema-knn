@@ -46,6 +46,7 @@ import org.apache.asterix.column.metadata.schema.visitor.SchemaBuilderFromIAType
 import org.apache.asterix.column.util.ColumnValuesUtil;
 import org.apache.asterix.column.util.RunLengthIntArray;
 import org.apache.asterix.column.util.SchemaJSONBuilderVisitor;
+import org.apache.asterix.column.util.SchemaNullability;
 import org.apache.asterix.column.values.IColumnValuesWriter;
 import org.apache.asterix.column.values.IColumnValuesWriterFactory;
 import org.apache.asterix.column.values.writer.AbstractColumnValuesWriter;
@@ -275,6 +276,19 @@ public class FlushColumnMetadata extends AbstractColumnMetadata {
         }
     }
 
+    /**
+     * Only the record schema is covered; the meta record's schema is not inferred by current-schema.
+     */
+    @Override
+    public IValueReference serializeNullability() throws HyracksDataException {
+        return SchemaNullability.serialize(root);
+    }
+
+    @Override
+    public void restoreNullability(IValueReference nullability) throws HyracksDataException {
+        SchemaNullability.apply(root, nullability);
+    }
+
     private int reserveInt(DataOutput output) throws IOException {
         int offset = tempSerializedMetadata.getLength();
         output.writeInt(-1);
@@ -430,6 +444,7 @@ public class FlushColumnMetadata extends AbstractColumnMetadata {
             if (!newChild && (child.getTypeTag() == ATypeTag.NULL)) {
                 //This will be a replaced child
                 currentChild.setFormerChildNull(visitedBatchVersion);
+                currentChild.setNullable();
             }
             //Flag that the schema has changed
             changed = true;

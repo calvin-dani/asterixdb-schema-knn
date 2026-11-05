@@ -48,4 +48,21 @@ public interface IColumnMetadata {
      * This happens after the flush is successful.
      */
     void swapSerializedColumnsMetadata();
+
+    /**
+     * @return which schema nodes have been seen as null, or null if this metadata does not track it. It is stored
+     * beside the columns metadata under its own key, so the columns metadata layout is unaffected and a reader that
+     * does not know the key simply ignores it.
+     */
+    default IValueReference serializeNullability() throws HyracksDataException {
+        return null;
+    }
+
+    /**
+     * Restores what {@link #serializeNullability()} wrote alongside the same columns metadata.
+     *
+     * @param nullability the stored value, or null for a component written without one
+     */
+    default void restoreNullability(IValueReference nullability) throws HyracksDataException {
+    }
 }

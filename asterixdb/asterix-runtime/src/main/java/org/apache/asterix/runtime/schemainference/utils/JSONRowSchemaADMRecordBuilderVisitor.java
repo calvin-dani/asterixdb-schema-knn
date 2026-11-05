@@ -142,9 +142,21 @@ public class JSONRowSchemaADMRecordBuilderVisitor implements IRowSchemaNodeVisit
         OrderedListBuilder oneOf = new OrderedListBuilder();
         oneOf.reset(AOrderedListType.FULL_OPEN_ORDEREDLIST_TYPE);
         ArrayBackedValueStorage item = new ArrayBackedValueStorage();
+        // NULL is listed once, as its own alternative: were it also allowed inside an alternative, a null value
+        // would match two alternatives and fail oneOf
+        boolean nullable = unionNode.isNullable();
         for (AbstractRowSchemaNode child : unionNode.getChildren().values()) {
+            nullable |= child.isNullable();
             item.reset();
-            nodeSchema(child).write(item.getDataOutput(), true);
+            nodeSchema(child, false).write(item.getDataOutput(), true);
+            oneOf.addItem(item);
+        }
+        if (nullable) {
+            RecordBuilder nullSchema = new RecordBuilder();
+            nullSchema.reset(null);
+            addString("type", JsonSchemaUtil.getType(ATypeTag.NULL), nullSchema);
+            item.reset();
+            nullSchema.write(item.getDataOutput(), true);
             oneOf.addItem(item);
         }
         item.reset();
@@ -159,17 +171,30 @@ public class JSONRowSchemaADMRecordBuilderVisitor implements IRowSchemaNodeVisit
     }
 
     private RecordBuilder nodeSchema(AbstractRowSchemaNode node) throws HyracksDataException {
+        return nodeSchema(node, true);
+    }
+
+    private RecordBuilder nodeSchema(AbstractRowSchemaNode node, boolean allowNull) throws HyracksDataException {
         RecordBuilder schema = new RecordBuilder();
         schema.reset(null);
-        writeNode(node, schema);
+        writeNode(node, schema, allowNull);
         return schema;
     }
 
     private void writeNode(AbstractRowSchemaNode node, RecordBuilder schema) throws HyracksDataException {
+        writeNode(node, schema, true);
+    }
+
+    private void writeNode(AbstractRowSchemaNode node, RecordBuilder schema, boolean allowNull)
+            throws HyracksDataException {
         ATypeTag typeTag = node.getTypeTag();
         // A union has no single type: its alternatives are listed under oneOf by the union visitor
         if (typeTag != ATypeTag.UNION) {
-            addString("type", JsonSchemaUtil.getType(typeTag), schema);
+            if (allowNull && node.isNullable() && typeTag != ATypeTag.NULL) {
+                addNullableType(JsonSchemaUtil.getType(typeTag), schema);
+            } else {
+                addString("type", JsonSchemaUtil.getType(typeTag), schema);
+            }
             String format = JsonSchemaUtil.getFormat(typeTag);
             if (format != null) {
                 addString("format", format, schema);
@@ -180,6 +205,20 @@ public class JSONRowSchemaADMRecordBuilderVisitor implements IRowSchemaNodeVisit
             }
         }
         node.accept(this, schema);
+    }
+
+    private void addNullableType(String type, RecordBuilder schema) throws HyracksDataException {
+        OrderedListBuilder types = new OrderedListBuilder();
+        types.reset(AOrderedListType.FULL_OPEN_ORDEREDLIST_TYPE);
+        ArrayBackedValueStorage item = new ArrayBackedValueStorage();
+        for (String t : new String[] { type, JsonSchemaUtil.getType(ATypeTag.NULL) }) {
+            item.reset();
+            stringSerde.serialize(new AString(t), item.getDataOutput());
+            types.addItem(item);
+        }
+        item.reset();
+        types.write(item.getDataOutput(), true);
+        addValue("type", item, schema);
     }
 
     private void addString(String key, String value, RecordBuilder schema) throws HyracksDataException {

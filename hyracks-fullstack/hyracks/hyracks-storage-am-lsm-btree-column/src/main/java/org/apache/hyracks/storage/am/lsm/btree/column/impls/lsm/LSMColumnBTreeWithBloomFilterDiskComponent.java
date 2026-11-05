@@ -78,6 +78,7 @@ public class LSMColumnBTreeWithBloomFilterDiskComponent extends LSMBTreeWithBloo
         LSMColumnBTree lsmColumnBTree = (LSMColumnBTree) getLsmIndex();
         ColumnBTree columnBTree = (ColumnBTree) getIndex();
         IColumnMetadata columnMetadata;
+        IValueReference inheritedNullability = null;
         if (operationType == LSMIOOperationType.FLUSH || operationType == LSMIOOperationType.LOAD) {
             columnMetadata = lsmColumnBTree.getColumnMetadata();
         } else {
@@ -89,12 +90,14 @@ public class LSMColumnBTreeWithBloomFilterDiskComponent extends LSMBTreeWithBloo
             IValueReference columnMetadataValue = ColumnUtil.getColumnMetadataCopy(componentMetadata);
             columnMetadata = lsmColumnBTree.getColumnManager().createMergeColumnMetadata(columnMetadataValue,
                     cursor.getComponentTupleList());
+            // The merged component takes over this component's columns metadata, so its nullability matches it
+            inheritedNullability = ColumnUtil.getNullabilityCopy(componentMetadata);
         }
         int numberOfColumns = columnMetadata.getNumberOfColumns();
         IColumnIndexDiskCacheManager diskCacheManager = lsmColumnBTree.getDiskCacheManager();
         IColumnWriteContext writeContext = diskCacheManager.createWriteContext(numberOfColumns, operationType);
         IIndexBulkLoader bulkLoader = columnBTree.createBulkLoader(storageConfig, fillFactor, verifyInput, callback,
                 columnMetadata, writeContext, sampler);
-        return new LSMColumnIndexBulkloader(bulkLoader, columnMetadata, getMetadata(), sampler);
+        return new LSMColumnIndexBulkloader(bulkLoader, columnMetadata, getMetadata(), sampler, inheritedNullability);
     }
 }

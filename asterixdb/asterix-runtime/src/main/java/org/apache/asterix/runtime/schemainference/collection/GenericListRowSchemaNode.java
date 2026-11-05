@@ -57,6 +57,9 @@ public class GenericListRowSchemaNode extends AbstractRowSchemaNestedNode {
             this.flat = (PrimitiveRowSchemaNode) objectRowSchemaNode;
         }
         current = type;
+        if (objectRowSchemaNode.isNullable()) {
+            setNullable();
+        }
     }
 
     @Override

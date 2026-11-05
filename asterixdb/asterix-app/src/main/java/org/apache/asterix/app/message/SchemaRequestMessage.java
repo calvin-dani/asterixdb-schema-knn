@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.apache.asterix.column.operation.lsm.flush.ColumnSchemaTransformer;
 import org.apache.asterix.column.operation.lsm.flush.FlushColumnMetadata;
+import org.apache.asterix.column.util.SchemaNullability;
 import org.apache.asterix.common.api.INcApplicationContext;
 import org.apache.asterix.common.messaging.CcIdentifiedMessage;
 import org.apache.asterix.common.messaging.api.INcAddressedMessage;
@@ -30,8 +31,6 @@ import org.apache.asterix.messaging.NCMessageBroker;
 import org.apache.asterix.metadata.entities.Dataset;
 import org.apache.asterix.utils.SchemaUtil;
 import org.apache.hyracks.api.exceptions.HyracksDataException;
-import org.apache.hyracks.data.std.api.IValueReference;
-import org.apache.hyracks.data.std.util.ArrayBackedValueStorage;
 import org.apache.hyracks.data.std.util.SerializableArrayBackedValueStorage;
 import org.apache.hyracks.dataflow.std.file.IFileSplitProvider;
 import org.apache.hyracks.storage.am.common.api.IIndexDataflowHelper;
@@ -96,11 +95,14 @@ public class SchemaRequestMessage extends CcIdentifiedMessage implements INcAddr
             for (int i = 0; i < helpers.length; i++) {
                 helpers[i] = helperFactory.create(appCtx.getServiceContext(), partitions.nextInt());
                 helpers[i].open();
-                IValueReference stored = getNewestFlushedSchema(helpers[i]);
-                if (stored == null) {
+                ILSMDiskComponent newest = getNewestFlushedComponent(helpers[i]);
+                if (newest == null) {
                     continue;
                 }
-                FlushColumnMetadata partitionSchema = SchemaUtil.deserializeColumnMetadata(stored);
+                FlushColumnMetadata partitionSchema =
+                        SchemaUtil.deserializeColumnMetadata(ColumnUtil.getColumnMetadataCopy(newest.getMetadata()));
+                // Absent for components written before nullability was stored; the schema then reads as before
+                SchemaNullability.apply(partitionSchema.getRoot(), ColumnUtil.getNullabilityCopy(newest.getMetadata()));
                 if (merged == null) {
                     merged = new ColumnSchemaTransformer(partitionSchema, partitionSchema.getRoot());
                 } else {
@@ -109,8 +111,7 @@ public class SchemaRequestMessage extends CcIdentifiedMessage implements INcAddr
                 }
             }
             if (merged != null) {
-                result = new SerializableArrayBackedValueStorage(
-                        (ArrayBackedValueStorage) merged.getColMetadata().serializeColumnsMetadata());
+                result = SchemaUtil.serializeForMessage(merged.getColMetadata());
             }
         } catch (Throwable th) {
             failure = th;
@@ -127,7 +128,8 @@ public class SchemaRequestMessage extends CcIdentifiedMessage implements INcAddr
         return result;
     }
 
-    private static IValueReference getNewestFlushedSchema(IIndexDataflowHelper helper) throws HyracksDataException {
+    private static ILSMDiskComponent getNewestFlushedComponent(IIndexDataflowHelper helper)
+            throws HyracksDataException {
         if (!(helper.getIndexInstance() instanceof LSMColumnBTree)) {
             return null;
         }
@@ -136,7 +138,7 @@ public class SchemaRequestMessage extends CcIdentifiedMessage implements INcAddr
         if (diskComponents.isEmpty()) {
             return null;
         }
-        return ColumnUtil.getColumnMetadataCopy(diskComponents.get(0).getMetadata());
+        return diskComponents.get(0);
     }
 
     private void respond(INcApplicationContext appCtx, SchemaResponseMessage response) throws HyracksDataException {

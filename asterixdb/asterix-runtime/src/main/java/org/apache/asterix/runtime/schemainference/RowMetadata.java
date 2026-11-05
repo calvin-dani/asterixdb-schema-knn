@@ -37,6 +37,8 @@ import org.apache.hyracks.data.std.util.ArrayBackedValueStorage;
  * local schema aggregate passes to the global one: a field-names offset, the dictionary, then the root node.
  */
 public final class RowMetadata {
+    /** Offset, within the serialized form, of the int that points at the field-names dictionary */
+    public static final int FIELD_NAMES_POINTER = 0;
 
     public final RowFieldNamesDictionary fieldNamesDictionary;
     private final ObjectRowSchemaNode root;
@@ -106,8 +108,22 @@ public final class RowMetadata {
                 && currentChild.getTypeTag() != ATypeTag.UNION && currentChild.getTypeTag() != normalizedTypeTag) {
             currentChild = createChild(child, normalizedTypeTag, optional);
             changed = true;
+        } else if (normalizedTypeTag == ATypeTag.NULL) {
+            // The existing node is kept for a NULL, so only the flag records that the field can be null
+            markNullable(currentChild);
         }
         return currentChild;
+    }
+
+    /**
+     * Marks {@code node} nullable. The serialized schema is rebuilt only when {@link #changed} is set, so a
+     * node becoming nullable must set it or the flag never reaches the global aggregate.
+     */
+    public void markNullable(AbstractRowSchemaNode node) {
+        if (!node.isNullable()) {
+            node.setNullable();
+            changed = true;
+        }
     }
 
     public void enterNode(AbstractRowSchemaNode parent, AbstractRowSchemaNode node) throws HyracksDataException {
@@ -136,6 +152,7 @@ public final class RowMetadata {
             if (child.getTypeTag() == ATypeTag.NULL) {
                 // A field seen only as null so far takes the first concrete type it is seen with
                 createdChild = createChild(normalizedTypeTag, optional);
+                createdChild.setNullable();
             } else {
                 createdChild = new UnionRowSchemaNode(child, createChild(normalizedTypeTag, optional));
             }

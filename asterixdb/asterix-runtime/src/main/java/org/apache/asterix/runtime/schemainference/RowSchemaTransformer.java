@@ -18,6 +18,10 @@
  */
 package org.apache.asterix.runtime.schemainference;
 
+import java.io.ByteArrayInputStream;
+import java.io.DataInput;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 
 import org.apache.asterix.om.types.ATypeTag;
@@ -30,6 +34,7 @@ import org.apache.asterix.runtime.schemainference.lazy.metadata.RowFieldNamesDic
 import org.apache.asterix.runtime.schemainference.primitive.PrimitiveRowSchemaNode;
 import org.apache.hyracks.api.exceptions.HyracksDataException;
 import org.apache.hyracks.data.std.api.IValueReference;
+import org.apache.hyracks.data.std.primitive.IntegerPointable;
 
 import it.unimi.dsi.fastutil.ints.IntList;
 
@@ -60,6 +65,24 @@ public class RowSchemaTransformer implements IObjectRowSchemaNodeVisitor<Abstrac
      * @param toMergeRoot record pointable
      * @return the estimated size (possibly overestimated) of the primary key(s) columns
      */
+
+    /**
+     * Merges a schema serialized by {@link RowMetadata#serializeRowMetadata()} (e.g. on another node) into this
+     * transformer's tree.
+     */
+    public void transform(IValueReference serializedRowMetadata) throws HyracksDataException {
+        byte[] data = serializedRowMetadata.getByteArray();
+        int start = serializedRowMetadata.getStartOffset();
+        int fieldNamesStart = start + IntegerPointable.getInteger(data, start + RowMetadata.FIELD_NAMES_POINTER);
+        int length = serializedRowMetadata.getLength() - (fieldNamesStart - start);
+        DataInput input = new DataInputStream(new ByteArrayInputStream(data, fieldNamesStart, length));
+        try {
+            setToMergeFieldNamesDictionary(RowFieldNamesDictionary.deserialize(input));
+            transform((ObjectRowSchemaNode) AbstractRowSchemaNode.deserialize(input));
+        } catch (IOException e) {
+            throw HyracksDataException.create(e);
+        }
+    }
 
     public int transform(ObjectRowSchemaNode toMergeRoot) throws HyracksDataException {
         int primaryKeysLength = 0;
@@ -121,6 +144,9 @@ public class RowSchemaTransformer implements IObjectRowSchemaNodeVisitor<Abstrac
                  * The array item may change (e.g., BIGINT --> UNION). Thus, new items would be considered as missing
                  */
             }
+            if (unionItem.isNullable()) {
+                rowMetadata.markNullable(collectionNode.getItemNode());
+            }
         } else {
             numberOfChildren = 1;
             AbstractRowSchemaNode primItem = toMergeRoot.getItemNode();
@@ -157,6 +183,9 @@ public class RowSchemaTransformer implements IObjectRowSchemaNodeVisitor<Abstrac
                  * The array item may change (e.g., BIGINT --> UNION). Thus, new items would be considered as missing
                  */
             }
+            if (unionItem.isNullable()) {
+                rowMetadata.markNullable(collectionNode.getItemNode());
+            }
         } else {
             numberOfChildren = 1;
             AbstractRowSchemaNode primItem = toMergeRoot.getItemNode();
@@ -180,14 +209,20 @@ public class RowSchemaTransformer implements IObjectRowSchemaNodeVisitor<Abstrac
         currentParent = objectNode;
         ArrayList<AbstractRowSchemaNode> unionChildren = toMergeRoot.getChildrenList();
 
+        AbstractRowSchemaNode fieldNode = null;
         for (AbstractRowSchemaNode unionChildNode : unionChildren) {
             IValueReference fieldName = toMergeRoot.getFieldName();
             ATypeTag unionChildTypeTag = unionChildNode.getTypeTag();
             if (unionChildTypeTag != ATypeTag.MISSING) {
-                AbstractRowSchemaNode childNode = objectNode.getOrCreateChild(fieldName, unionChildTypeTag, rowMetadata,
+                fieldNode = objectNode.getOrCreateChild(fieldName, unionChildTypeTag, rowMetadata,
                         unionChildNode.isOptional());
-                acceptActualNode(new GenericListRowSchemaNode(unionChildTypeTag, unionChildNode), childNode);
+                acceptActualNode(new GenericListRowSchemaNode(unionChildTypeTag, unionChildNode), fieldNode);
             }
+        }
+        // A field may have turned into a union while its alternatives were merged, so re-read it
+        if (toMergeRoot.isNullable() && fieldNode != null) {
+            rowMetadata.markNullable(objectNode.getOrCreateChild(toMergeRoot.getFieldName(), ATypeTag.NULL, rowMetadata,
+                    fieldNode.isOptional()));
         }
 
         rowMetadata.exitNode(mainRoot);
@@ -210,6 +245,9 @@ public class RowSchemaTransformer implements IObjectRowSchemaNodeVisitor<Abstrac
 
     private void acceptActualNode(AbstractRowSchemaNode nodeToAdd, AbstractRowSchemaNode node)
             throws HyracksDataException {
+        if (nodeToAdd.isNullable()) {
+            rowMetadata.markNullable(node);
+        }
         if (node.getTypeTag() == ATypeTag.UNION) {
             rowMetadata.enterNode(currentParent, node);
             AbstractRowSchemaNestedNode previousParent = currentParent;

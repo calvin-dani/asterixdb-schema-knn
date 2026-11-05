@@ -19,7 +19,7 @@
 
 use test;
 
--- Enough records that every node holds some: sample-schema reads one node's sample partitions
+-- Enough records that every node holds some
 insert into Person ([{"id": 1, "quote\"d": "q1", "back\\slash": 1, "tags": {{"t1"}}, "u": uuid("00000001-6b6a-498f-8452-8847a2957421")}]);
 insert into Person ([{"id": 2, "quote\"d": "q2", "back\\slash": 2, "tags": {{"t2"}}, "u": uuid("00000002-6b6a-498f-8452-8847a2957421")}]);
 insert into Person ([{"id": 3, "quote\"d": "q3", "back\\slash": 3, "tags": {{"t3"}}, "u": uuid("00000003-6b6a-498f-8452-8847a2957421")}]);

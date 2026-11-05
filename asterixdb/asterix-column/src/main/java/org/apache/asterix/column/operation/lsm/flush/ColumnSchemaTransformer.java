@@ -134,6 +134,9 @@ public class ColumnSchemaTransformer
                  * The array item may change (e.g., BIGINT --> UNION). Thus, new items would be considered as missing
                  */
             }
+            if (unionItem.isNullable()) {
+                collectionNode.getItemNode().setNullable();
+            }
         } else {
             numberOfChildren = 1;
             AbstractSchemaNode primItem = toMergeRoot.getItemNode();
@@ -170,6 +173,9 @@ public class ColumnSchemaTransformer
                  * The array item may change (e.g., BIGINT --> UNION). Thus, new items would be considered as missing
                  */
             }
+            if (unionItem.isNullable()) {
+                collectionNode.getItemNode().setNullable();
+            }
         } else {
             numberOfChildren = 1;
             AbstractSchemaNode primItem = toMergeRoot.getItemNode();
@@ -193,13 +199,20 @@ public class ColumnSchemaTransformer
         currentParent = objectNode;
         ArrayList<AbstractSchemaNode> unionChildren = toMergeRoot.getChildrenList();
 
+        AbstractSchemaNode fieldNode = null;
         for (AbstractSchemaNode unionChildNode : unionChildren) {
             IValueReference fieldName = toMergeRoot.getFieldName();
             ATypeTag unionChildTypeTag = unionChildNode.getTypeTag();
             if (unionChildTypeTag != ATypeTag.MISSING) {
-                AbstractSchemaNode childNode = objectNode.getOrCreateChild(fieldName, unionChildTypeTag, colMetadata);
-                acceptActualNode(new GenericListSchemaNode(unionChildTypeTag, unionChildNode), childNode);
+                fieldNode = objectNode.getOrCreateChild(fieldName, unionChildTypeTag, colMetadata);
+                acceptActualNode(new GenericListSchemaNode(unionChildTypeTag, unionChildNode), fieldNode);
             }
+        }
+        // The union's own flag is not carried by any one alternative; the field may itself have become a union
+        if (toMergeRoot.isNullable() && fieldNode != null) {
+            int fieldNameIndex =
+                    colMetadata.getFieldNamesDictionary().getOrCreateFieldNameIndex(toMergeRoot.getFieldName());
+            objectNode.getChild(fieldNameIndex).setNullable();
         }
         colMetadata.exitNode(mainRoot);
         currentParent = previousParent;
@@ -220,6 +233,9 @@ public class ColumnSchemaTransformer
     }
 
     private void acceptActualNode(AbstractSchemaNode nodeToAdd, AbstractSchemaNode node) throws HyracksDataException {
+        if (nodeToAdd.isNullable() || nodeToAdd.getTypeTag() == ATypeTag.NULL) {
+            node.setNullable();
+        }
         if (node.getTypeTag() == ATypeTag.UNION) {
             colMetadata.enterNode(currentParent, node);
             AbstractSchemaNestedNode previousParent = currentParent;

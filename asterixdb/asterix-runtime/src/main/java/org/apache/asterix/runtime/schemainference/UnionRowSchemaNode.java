@@ -57,10 +57,13 @@ public final class UnionRowSchemaNode extends AbstractRowSchemaNestedNode {
         child2.setFieldName(null);
         putChild(child1);
         putChild(child2);
+        if (child1.isNullable() || child2.isNullable()) {
+            setNullable();
+        }
     }
 
     UnionRowSchemaNode(DataInput input) throws IOException {
-
+        readNullable(input);
         ATypeTag originalTypeTag = ATypeTag.VALUE_TYPE_MAPPING[input.readByte()];
 
         int numberOfChildren = input.readInt();
@@ -148,6 +151,7 @@ public final class UnionRowSchemaNode extends AbstractRowSchemaNestedNode {
     @Override
     public void serialize(DataOutput output) throws IOException {
         output.write(ATypeTag.UNION.serialize());
+        writeNullable(output);
         output.writeByte(originalType.getTypeTag().serialize());
         output.writeInt(children.size());
         for (AbstractRowSchemaNode child : children.values()) {

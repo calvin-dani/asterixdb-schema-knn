@@ -46,6 +46,11 @@ public abstract class AbstractSchemaNode {
     private int newDiscoveredColumns;
     private int visitedBatchVersion;
     private int formerChildNullVersion;
+    /*
+     * Whether a NULL value has been seen for this node. Deliberately not part of serialize(): the persisted schema
+     * layout stays unchanged, and the flags travel in a separate component-metadata entry (see SchemaNullability).
+     */
+    private boolean nullable;
 
     public abstract ATypeTag getTypeTag();
 
@@ -73,6 +78,20 @@ public abstract class AbstractSchemaNode {
 
     public final int getCounter() {
         return counter;
+    }
+
+    public final boolean isNullable() {
+        return nullable;
+    }
+
+    /**
+     * Sticky: once a node has been seen as NULL it stays nullable. The shared {@link MissingFieldSchemaNode} is
+     * never marked.
+     */
+    public final void setNullable() {
+        if (this != MissingFieldSchemaNode.INSTANCE) {
+            nullable = true;
+        }
     }
 
     public abstract IValueReference getFieldName();
